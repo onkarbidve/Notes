@@ -1,0 +1,76 @@
+Here are 10 scenario questions at the same level as yours or a bit harder. Under each one is a short note on what a strong answer should cover, so you can check your own answers.
+
+---
+
+**1. A plugin passes every test in Dev. In Production, under heavy load, it sometimes writes one user's values onto another user's record, or throws a NullReferenceException. There's no pattern and you can't reproduce it. What's wrong?**
+*A strong answer covers:* Dataverse caches plugin instances and reuses them across threads. Class-level or static fields (a stored `IOrganizationService`, the context, the Target entity, a counter) cause race conditions. Plugins must be stateless, with everything kept local inside `Execute()`.
+
+**2. A sync plugin calls an external REST API. The vendor says the API answers in about 3 seconds, but the plugin sometimes fails with a timeout or "Sandbox Worker process crashed." How would you fix it, and how would you redesign it?**
+*A strong answer covers:* the 2-minute sandbox limit, setting an explicit HttpClient timeout, KeepAlive set to false, socket exhaustion from creating a new HttpClient on every call, and outbound IP allowlisting on the vendor's side. For the redesign: move the call out of the transaction with an async plugin, a Service Bus/webhook, or an Azure Function with retries.
+
+**3. A custom "Case Number" is made by a flow that reads the last number and adds 1. In UAT it works. In Production, 50 agents create cases at the same time and you get duplicate numbers. Why, and what are your options?**
+*A strong answer covers:* a race condition, made worse because the flow runs async and can't lock anything. Options: the built-in Autonumber column; a sync PreOperation plugin that updates a counter row inside the transaction to take a row lock; and an alternate key as a backstop.
+
+**4. A Dataverse-triggered flow uses Filter columns = `statuscode`, but it fires when users edit unrelated fields like Phone. Nobody changes the status. Why?**
+*A strong answer covers:* the trigger looks at which columns are in the update request, not whether their values changed. Look for JS calling `setSubmitMode("always")`, a plugin adding `statuscode` to Target, an integration sending full-record updates, or another flow. Fixes are trigger conditions or making the other sources send only changed fields.
+
+**5. A flow runs "Apply to each" with concurrency set to 20 and increments a variable to count processed records. The final count is wrong and some emails go out twice. What happened?**
+*A strong answer covers:* variables are shared across parallel branches, so there's a race. Use Compose inside the loop, use `length()` on a filtered array, or set concurrency to 1 for any logic that uses variables. Use Select/Filter array instead of loops where you can.
+
+**6. A flow updates an Account and then its primary Contact. The Contact update fails, but the Account change stays. The business wants all-or-nothing. How do you do it?**
+*A strong answer covers:* cloud flows aren't transactional. Options: the Dataverse connector's **"Perform a changeset request"** action, a Custom API backed by a plugin (it runs in the platform transaction), or compensating rollback logic as a last resort.
+
+**7. An OnSave handler calls `Xrm.WebApi.retrieveMultipleRecords` to check a credit limit and calls `preventDefault()` if it's exceeded. The record always saves anyway. Why, and what's the correct approach?**
+*A strong answer covers:* the Web API call is async, so the save finishes before the promise resolves. Fixes: turn on async save handlers in the model-driven app settings and return a promise (there's a timeout of about 10 seconds), or always `preventDefault()` and call `formContext.data.save()` again after validation, guarded with a flag to avoid a loop. For a hard rule, also enforce it server-side with a plugin.
+
+**8. An admin moves a sales rep to a different Business Unit. The next morning, the rep can't open any records, including ones they own. What happened, and how do you prevent it?**
+*A strong answer covers:* security roles belong to a BU, so by default they're removed when the user's BU changes. Owned records also move to the new BU. Only roles inherited through team membership stay. Prevention: reassign roles straight after the move, use team-based roles, or check the org setting that keeps roles on BU change (`DoNotRemoveRolesOnChangeBusinessUnit`).
+
+**9. You deleted a field and an old flow in Dev, exported v2.0 as managed, and imported it into UAT. Both still exist in UAT. Why?**
+*A strong answer covers:* the import ran as Update instead of Upgrade (or Stage for Upgrade), and only Upgrade removes components that are missing from the new version. Also check whether another solution contains the same components, whether dependencies are blocking the deletion, and the solution layers on the component.
+
+**10. You have to migrate 500,000 records into Dataverse. It's very slow, you get 429 errors and some SQL timeouts or deadlocks, and plugins and flows fire on every record. How do you make it fast and stable?**
+*A strong answer covers:* service protection limits apply per user, so use several application users. Tune parallelism with the `x-ms-dop-hint` response header. Use `CreateMultiple`/`UpdateMultiple`. Skip custom logic with the `BypassBusinessLogicExecution` (or older `BypassCustomPluginExecution`) option, and switch off flows and duplicate detection for the run. Load parent records first and sort children by parent to cut down lock contention.
+
+---
+
+**11. A sync PostOperation plugin on Opportunity creates a related "Commission" record inside a `try/catch`. If that create fails, the plugin logs the error and carries on, so the user's save isn't blocked. Instead, the save fails with *"There is no active transaction. This error is usually caused by custom plug-ins that ignore errors from service calls and continue processing."* Why, and how do you make the Commission step truly optional?**
+*A strong answer covers:* inside the pipeline, a failed service call rolls back the whole SQL transaction, and catching the exception doesn't undo that, so the next call or the final commit fails. Fixes: check the conditions before making the call (for example, whether the record already exists), rethrow with a friendly message if the step must succeed, or move the optional work out of the transaction into an async plugin, a flow or a queue.
+
+**12. An Account plugin updates Contacts, and a Contact plugin updates the Account back, creating an infinite loop. A developer adds `if (context.Depth > 1) return;`. The loop stops, but now the plugin silently skips legitimate updates. When does that happen, and what's the better fix?**
+*A strong answer covers:* Depth increases with every nested call in the pipeline: another plugin, a classic real-time workflow, a Custom API, or cascade operations. So legitimate updates arrive with Depth 2 or more and get skipped. The platform stops a loop on its own at a maximum depth of 8. Better fixes: filtering attributes on the step, updating only when the value actually differs (compare with the pre-image), and a SharedVariables or ParentContext flag to recognise your own updates.
+
+**13. Sales reps say their changes to an Account's phone or address go back to the old values a few minutes after they save. Audit history shows an application user, or a flow owner, overwriting them. What patterns cause this, and how do you fix it?**
+*A strong answer covers:* an integration doing read-modify-write with stale data and sending the full record. A flow that writes the trigger's snapshot values back to every column. An async plugin that updates using the post-image, which is a snapshot from when the event fired. Two systems syncing with no agreed "master" for each field. Fixes: send only the columns that actually changed, use optimistic concurrency (ETag/`If-Match` or RowVersion), decide which system owns each field, and use change tracking for delta syncs.
+
+**14. A user in India enters Contract End Date = 31-Mar-2026. A US user sees 30-Mar-2026. A nightly flow that finds "contracts expiring today" misses some of them and sends others a day early. What's going on?**
+*A strong answer covers:* the column uses **User Local** behaviour, so it's stored in UTC: 31-Mar 00:00 IST is 30-Mar 18:30 UTC. Flows work in UTC. Fix pure dates with **Date Only** behaviour, or Time-Zone Independent. That change is one-way and doesn't convert existing values, so run `ConvertDateAndTimeBehavior` on the old data. In flows, use `convertTimeZone` and compare date-only strings.
+
+**15. You fixed a bug in a form JavaScript web resource, imported the managed solution into UAT, and published. Some testers still hit the old bug, while others see the fix. The code in the solution is definitely the new version. What would you check?**
+*A strong answer covers:*
+- **Publishing:** were all customizations published after the import?
+- **Solution layers:** an **unmanaged layer** on the web resource in UAT wins over your managed update. Check the layers and remove the active customization.
+- **Caching:** the form normally loads web resources through a URL with a version token that changes on publish, so browsers fetch the new file. A script loaded by your own code from a **hardcoded path** (a dynamic `<script>` tag or a fixed URL) skips that token, so the browser serves the cached old file.
+- **Two copies of the function:** the same function name exists in two libraries on the form, and whichever library loads last wins. Check the form library order and the dependencies.
+- **Mobile app or offline:** the cached app metadata needs a re-sync or reset on the device.
+- **Quick check:** in browser dev tools, open the Network or Sources tab and confirm which version of the file actually loaded.
+
+**16. A critical cloud flow in Production stops running the week after the developer who built it leaves the company. Why, and how should flows be set up so this can't happen?**
+*A strong answer covers:* the flow runs on connections tied to the owner's account, so when that account is disabled or unlicensed, the connections break and flows can be turned off. Prevention: solution-aware flows with **connection references** bound to a service account or a service principal, co-owners, deployment pipelines that set the connections per environment, and monitoring through the admin center or the CoE toolkit.
+
+**17. Importing into UAT fails with "missing dependencies," pointing at a field, view or web resource from a Microsoft first-party solution or another team's solution that you never touched. Why, and how do you resolve it?**
+*A strong answer covers:* the solution includes the whole table ("include all objects") or a form or view that references components from another solution. Either UAT doesn't have that solution, or it has an older version of the first-party app. Resolve it by checking the component's dependencies, segmenting the solution so it only contains the components you changed, installing or upgrading the required solution in UAT first, and keeping first-party app versions the same across environments.
+
+**18. A Custom API bound to Account works in Postman for an admin. Sales users get a privilege error, and makers can't find it in Power Automate's "Perform a bound action." What would you check?**
+*A strong answer covers:* `ExecutePrivilegeName` is set, so users need that privilege through a role. The plugin runs as the calling user, so they also need privileges on the tables it touches (or run it in system context). `IsPrivate = true` hides it from `$metadata`, so flows and maker tools can't list it. Also check bound vs unbound and `IsFunction`: flows list actions, not functions.
+
+**19. A new Business Process Flow on Opportunity shows for admins but not for sales reps. On opportunities created before the BPF was activated, it doesn't show at all. Why?**
+*A strong answer covers:* each BPF is its own table, so reps need privileges on the BPF table, and the BPF must be enabled for their security roles. When several BPFs exist, process order decides which one users see by default. Existing records don't get a BPF instance automatically: users can use "Switch Process," or you create instances in bulk through the API.
+
+**20. A rollup column, "Total Open Pipeline" on Account, shows yesterday's value. The sales director wants it in real time on a dashboard. What are your options and their trade-offs?**
+*A strong answer covers:* rollups are calculated by async system jobs: a mass calculation after the column is created, then an incremental job that runs hourly by default and can be configured. Users can click refresh on the form. You can call `CalculateRollupFieldRequest` from a plugin or flow when opportunities change, but watch the volume. A plugin that keeps a stored total has the same concurrency problems as Q3. A chart that aggregates opportunities at query time is always current.
+
+---
+
+If you'd like full model answers for any of these, tell me which ones.
+

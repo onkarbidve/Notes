@@ -1,0 +1,12 @@
+8/12/2026
+
+- Virtual tables 
+- Stateless
+- Elastic tables
+- Deterministic approach vs agentic ai and hybrid rule
+
+9/12/2026
+- Connectors
+- 
+
+ 
