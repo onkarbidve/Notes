@@ -70,7 +70,82 @@ Here are 10 scenario questions at the same level as yours or a bit harder. Under
 **20. A rollup column, "Total Open Pipeline" on Account, shows yesterday's value. The sales director wants it in real time on a dashboard. What are your options and their trade-offs?**
 *A strong answer covers:* rollups are calculated by async system jobs: a mass calculation after the column is created, then an incremental job that runs hourly by default and can be configured. Users can click refresh on the form. You can call `CalculateRollupFieldRequest` from a plugin or flow when opportunities change, but watch the volume. A plugin that keeps a stored total has the same concurrency problems as Q3. A chart that aggregates opportunities at query time is always current.
 
+Here are questions 21 to 30, with no canvas app questions. They cover plugins, data, security, Power Automate, integration and ALM.
+
 ---
 
-If you'd like full model answers for any of these, tell me which ones.
+**21. A PostOperation Update plugin on Account reads `target["creditlimit"]` and `preImage["creditlimit"]` to calculate a discount. It works when users change the credit limit on the form, but throws *"The given key was not present in the dictionary"* when a flow updates only the phone number, and also on old accounts whose credit limit is empty. Why?**
+
+==>entity["creditlimit"] throws "The given key was not present in the dictionary -whenever that key isn't in the entity's attribute collection.
+
+**22. A calculated column "Days Until Renewal" changes every day. A flow triggered on changes to that column never fires, and neither does a plugin with that column as its filtering attribute. Why, and what would you do instead?**
+*A strong answer covers:* calculated columns are computed when the record is **read**. They aren't stored, so a change in their value causes no Update event. Changes to related records or to the date (as with `NOW()`) change the value with no event at all. Alternatives: trigger on the source columns, keep a stored column up to date with a plugin or flow, or use a scheduled flow for time-based conditions. Power Fx formula columns behave the same way.
+
+**23. To give each opportunity a dynamic deal team, a plugin shares every opportunity with 5 to 15 users. A year later, forms and views are slow and the PrincipalObjectAccess (POA) table has tens of millions of rows. What went wrong, and how would you redesign it?**
+*A strong answer covers:* every share is a POA row, and cascading share behaviour onto child records (activities, notes) multiplies them. Redesign with **access teams** (one share per record to its team, with members managed separately), owner teams with BU-level access, hierarchy security for managers, or modernized business units. Set the Share cascade to None where possible, and clean up stale shares.
+
+**24. A flow uses an environment variable for the SharePoint site URL. You changed its value directly in Prod, but the flow keeps writing to the old site. In another release, Prod suddenly started using Dev's URL. Why?**
+*A strong answer covers:* the current value was exported inside the solution from Dev and overwrote Prod's value. Remove the value from the solution before export, or set it with a deployment settings file or a pipeline. When a value is changed directly in an environment (not through solution import), cloud flows keep using the old value until the flow is saved or turned off and on again.
+
+**25. An integration maps Lead Source by its numeric choice value. "Partner Referral" is 100000003 in Dev but a completely different number in Prod, so leads are being mislabelled. How did that happen, and how do you fix it?**
+*A strong answer covers:* choice values come from the **publisher's option value prefix**. Someone added the option directly in Prod (unmanaged), or under a different publisher, so it got a different number. Prevention: add options only in Dev under the correct publisher and deploy them through solutions. Fix: remove the Prod-only option or its active layer, correct the existing records' values, and check whether it's a local or a global choice.
+
+**26. A parent flow, started from a button in a model-driven app, calls a child flow. It works for the maker, but fails for other users with an error that the child workflow "only supports embedded connections." What's wrong?**
+*A strong answer covers:* the child flow must be in a solution, and in its **Run only users** settings each connection must be set to **"Use this connection"**, not "Provided by run-only user." Also check that the child flow returns a response (otherwise the parent waits), and that the run user's licensing covers any premium connectors.
+
+**27. A contract approval flow uses "Start and wait for an approval." Some approvals take 5 to 6 weeks, and those runs fail. Why, and how would you redesign it?**
+*A strong answer covers:* a cloud flow run can last at most **30 days**, so the waiting action times out. Redesign: use "Create an approval" without waiting, store the state in Dataverse, and have a **separate flow triggered by the approval response** (approvals are stored in Dataverse tables). Add reminders and escalation with a scheduled flow, or track the stage with a status column or BPF.
+
+**28. An async step sends Account updates to Azure Service Bus. The consuming system sometimes gets duplicate messages, and sometimes processes an older update after a newer one, overwriting good data. Why, and how do you design for it?**
+*A strong answer covers:* delivery is at-least-once, because failed jobs are retried and messaging retries as well. Async jobs run in parallel, so **order isn't guaranteed**. Design: an **idempotent** consumer that deduplicates by message or correlation ID, version checks so older updates are ignored (using `modifiedon` or a version number), **Service Bus sessions** to keep each record in order, or sending only the record ID and letting the consumer read the latest data.
+
+**29. A custom command button works in Dev, but after deploying the managed solution it doesn't appear in UAT for anyone, including admins. What would you check?**
+*A strong answer covers:* a custom JavaScript enable rule whose web resource or function name is missing, which makes the rule return false and hides the button. Display rules based on privileges. The button was only added to the form command bar and not the grid (or the other way round). Ribbon customizations travel with the **table component**, so the table must be in the solution. For modern commands: they're defined **per app**, so check it was built in the same app, that the command component library is in the solution, and that the Power Fx visibility formula doesn't depend on data users can't read.
+
+**30. Production has a critical bug that must be fixed today. Dev contains three weeks of unfinished features in the same solution. How do you ship only the fix?**
+*A strong answer covers:* don't export Dev as it is. Options: a **hotfix environment or branch** that matches Prod's version (from source control, or a copy of Prod), fix it there, raise the version number, deploy, and then merge the fix back into Dev and source control. **Solution patches** can ship only the changed components, but they add overhead. Long-term: source control with `pac solution unpack`, smaller segmented solutions, and feature flags through environment variables.
+
+---
+
+If you want the full model answer for any of these, tell me which number.
+
+============================================================================================================================================================
+
+Key insights 
+calculated columns or rollup columns - do not trigger plugin or power automate flow on its change as A calculated column isn't stored in the database. Dataverse works out its value each time the record is read.
+
+24. flows don't always pick up a new value straight away. Microsoft lists it as a limitation: if environment variable values are changed directly in an environment rather than through an ALM operation such as solution import, flows keep using the previous value until the flow is saved, or turned off and on again
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
