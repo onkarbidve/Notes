@@ -105,18 +105,74 @@ Here are questions 21 to 30, with no canvas app questions. They cover plugins, d
 **30. Production has a critical bug that must be fixed today. Dev contains three weeks of unfinished features in the same solution. How do you ship only the fix?**
 *A strong answer covers:* don't export Dev as it is. Options: a **hotfix environment or branch** that matches Prod's version (from source control, or a copy of Prod), fix it there, raise the version number, deploy, and then merge the fix back into Dev and source control. **Solution patches** can ship only the changed components, but they add overhead. Long-term: source control with `pac solution unpack`, smaller segmented solutions, and feature flags through environment variables.
 
----
+------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-If you want the full model answer for any of these, tell me which number.
+31.A plugin sets a field on Target and the value saves fine. After moving the same step from PreOperation to PostOperation, the value is never saved. Why? (B)
+
+32.A Business Required field is always filled on the form, but records created by a flow or an import have it empty. Why, and how do you really enforce it? (B)
+
+33.A plugin on Contact fires every time someone reassigns an Account, even though nobody touched the contacts. Explain. (I)
+
+34.An OnChange handler added with addOnChange in OnLoad fires twice, but only on records that were just created. Why? (I)
+
+35.A business rule validation stops users on the form, but an Excel import accepts the invalid data. Why, and how do you fix it without code? (B)
+
+36.A user has the Assign privilege on Opportunity but gets a privilege error when assigning one to a colleague. What's missing? (I)
+
+37.A plugin works when users save the record, but fails with "missing prvRead…" when the same update comes from a Power Automate flow. Why? (I)
+
+38.Two sync plugins on the same message and stage set the same field. Dev and UAT end up with different values. Why? (I)
+
+39.A flow updates each row returned by "List rows", and now it keeps triggering itself. How do you stop it without turning the flow off? (I)
+
+40.A manager in the parent business unit can't see records owned by users in a child business unit, even though their role has Business Unit-level Read. Why? (B)
+need a access of parent-child level or organization level for a manager to access the records in child business unit 
+
+41.An API key is stored in a plugin step's unsecure configuration. What's the risk, and what happens to it when the solution moves to UAT? (I)
+
+42.Xrm.WebApi.retrieveMultipleRecords returns 20 rows for admins but 0 rows for sales users, with no error. Why? (B)
+
+43.A flow failed at step 7 of 10, and someone clicks Resubmit. What can go wrong? (A)
+
+44.A form script works on the main form but throws errors on the Quick Create form for the same table. Why? (B)
+
+45.A field is locked on the form by JavaScript (setDisabled), but users can still edit it in an editable grid. Why, and how do you lock it properly? (I)
+After importing a new managed version, admins see the redesigned form but sales users still see the old one. What would you check? (I)
+A plugin registered on the Associate message runs for every relationship in the system, not just yours. Why, and how do you filter it? (A)
+A Dataverse-triggered flow's "Run as" is set to the modifying user. Some runs fail with permission errors, and audit history shows unexpected users. What are the Run as options, and what does each one mean? (A)
+50,000 classic workflows are waiting on "Timeout until 30 days before Contract End", and the async queue is slow. What would you redesign? (A)
+You remove a column in Dev and import the managed upgrade into Prod. The column, and its data, are gone. How should you remove a column safely from a live system? (A)
+A user is in two teams and also has their own role. A team role gives Organization-level Read, and their own role gives User-level Write. Can they edit a teammate's record? What decides it? (A)
+A Custom API called from a flow times out while processing 5,000 records. Redesign it. (A)
+A Dataverse step sends events to a webhook, and the receiving API is down for 3 hours. What happens to those events, and would an Azure Service Bus endpoint behave differently? (I)
+An integration picks up changed records with "modifiedon > last run time" and occasionally misses some. Why, and what's a better approach? (A)
+For new development, would you build a custom workflow activity or a Custom API? Give two technical reasons. (B)
+============================================================================================================================================================
+
+Key insights -
+
+calculated columns or rollup columns - do not trigger plugin or power automate flow on its change as A calculated column isn't stored in the database. Dataverse works out its value each time the record is read.
+
+24. When the flows is newly imported or transferred , flows don't always pick up a new value straight away. Microsoft lists it as a limitation: if environment variable values are changed directly in an environment rather than through an ALM operation such as solution import, flows keep using the previous value until the flow is saved, or turned off and on again
+
+Q 32.Business Required is only enforced by the model-driven form. Dataverse doesn't check it for API calls, so flows, imports, integrations and canvas apps can leave it blank. Only System Required columns are enforced by the server. To really enforce it, I'd use a business rule with Entity scope for a simple rule, or a sync PreValidation plugin for conditional rules or migration exceptions. I'd also fix the flow and import mappings, and clean up existing blank records before turning enforcement on
+
+41. Unsecure config travels with the solution, so Dev's key is imported into UAT and Prod and overwrites their values, meaning they may call the vendor with the wrong key. Secure config is the one that doesn't travel. It's set per environment and only system administrators can read it.
 
 ============================================================================================================================================================
 
-Key insights 
-calculated columns or rollup columns - do not trigger plugin or power automate flow on its change as A calculated column isn't stored in the database. Dataverse works out its value each time the record is read.
+Framework to think and answer -
 
-24. flows don't always pick up a new value straight away. Microsoft lists it as a limitation: if environment variable values are changed directly in an environment rather than through an ALM operation such as solution import, flows keep using the previous value until the flow is saved, or turned off and on again
+Decode: "They have Assign, so it's something besides Assign."
+Causes: "Most likely the colleague, the new owner, lacks Read on Opportunity or is disabled, because Dataverse checks the new owner. It could also be that the assigner lacks Write or Read alongside Assign, or their access level doesn't reach a record owned in another BU, or the assignment cascades to activities they can't assign."
+Confirm: "The error message says whose user ID and which privilege is missing, so that tells me which role to fix."
+Fix and prevent: "Add Read to the colleague's role, or Write to the assigner's. Then make sure sales roles always include Read, Write and Assign together, and test assignment across business units."
 
-
+Note -
+1. could be not must - dont be rigid - multicause thinking
+2. prove the statement no short answers -interviewers rank candidates by how they'd prove and prevent it, not just name it
+3. think of other side as well 
+4. fix -terminology,least-privilege fix
 
 
 
