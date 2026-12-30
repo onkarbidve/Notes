@@ -137,7 +137,8 @@ need a access of parent-child level or organization level for a manager to acces
 44.A form script works on the main form but throws errors on the Quick Create form for the same table. Why? (B)
 
 45.A field is locked on the form by JavaScript (setDisabled), but users can still edit it in an editable grid. Why, and how do you lock it properly? (I)
-After importing a new managed version, admins see the redesigned form but sales users still see the old one. What would you check? (I)
+
+46.After importing a new managed version, admins see the redesigned form but sales users still see the old one. What would you check? (I)
 A plugin registered on the Associate message runs for every relationship in the system, not just yours. Why, and how do you filter it? (A)
 A Dataverse-triggered flow's "Run as" is set to the modifying user. Some runs fail with permission errors, and audit history shows unexpected users. What are the Run as options, and what does each one mean? (A)
 50,000 classic workflows are waiting on "Timeout until 30 days before Contract End", and the async queue is slow. What would you redesign? (A)
